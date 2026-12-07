@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Scores the frame sequences tools/flame_flicker.gd captures. Needs numpy and Pillow.
+"""Scores the frame sequences tools/flame_flicker.gd and tools/ground_flicker.gd capture. Needs
+numpy and Pillow.
 
 Per condition: each frame's luma (Rec.709 weights on the 8-bit sRGB values, which is what the
 display shows), shifted back by the drift the harness applied and blurred by a Gaussian of
@@ -102,6 +103,9 @@ def score_condition(cdir):
     soft = compensate(mean0, (0.0, 0.0), 1.0)
     out['crisp'] = float(np.abs(mean0 - soft)[mask].mean() / max(1e-9, mean0[mask].mean())) \
         if mask.any() else 0.0
+    # Kept for a caller that compares two conditions on the same pixels (ground_flicker.sh).
+    np.save(os.path.join(cdir, 'mean_s0.npy'), mean0.astype(np.float32))
+    np.save(os.path.join(cdir, 'mask.npy'), mask)
     del mean0, soft
 
     static = all(abs(s[0]) < 1e-9 and abs(s[1]) < 1e-9 for s in shifts)

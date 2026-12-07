@@ -108,6 +108,17 @@ uniform float mesh_spacing = 0.06;
 // Micro-relief from the orbit texture channel, a fixed few finest texels tall, so it
 // reads as surface grain up close and smooths out with distance on its own.
 uniform float bump_strength = 1.0;
+// Far filter. Each texel is one escape-time sample at its centre, and near the set the
+// fractal's detail is finer than a far texel, so neighbouring texels there are unrelated
+// draws (inside, just outside, any band of the palette). Where the level is picked by the
+// pixel's footprint, a texel is a pixel or less, and every movement of the head lands each
+// pixel on a different draw: the far field sparkled. Where the texels round a pixel
+// disagree, the pixel reads their weighted mean instead (relief_heights(), a cubic B-spline
+// over the 12-texel cross the relief already fetches), and the terms that turn that
+// disagreement into contrast (the grain bump, the relief normal, the specular, the contour
+// ink) fade with it. Resolved detail (smooth bands, a set edge two texels wide) keeps the
+// texel's own value. 0 turns it off; tools/ground_flicker.sh measures it both ways.
+uniform float far_filter = 1.0;
 uniform vec3 light_dir = vec3(0.5, 0.5, 0.35);   // a low sun: terrain reads by its shadows
 // Overwritten from the theme by FractalGround.set_palette(); this default is only what
 // a palette-less first frame draws.
@@ -316,7 +327,12 @@ float coast_height(vec4 s) {
 // scaled by the texel of the level being SAMPLED instead, so its slopes are the same
 // steepness at every distance; tied to the finest texel it vanished two metres out,
 // because the height stayed put while the texels it was measured over grew.
-float height_of(vec4 s, int level, bool with_grain) {
+// The grain's height before HEIGHT, in texels of the level sampled (height_of()).
+float grain_of(vec4 s) {
+	return (s.a - 0.5) * 4.0 + (fract(s.r) - 0.5) * 1.5 * (1.0 - clamp(s.b, 0.0, 1.0));
+}
+
+float height_of(vec4 s, int level, float grain_k) {
 	float unit_l = texel0 * wpu * float(1 << level);
 	// The finest texel of the flat floor's clipmap, which globe runs coarser (relief_unit).
 	float t0f = texel0 * relief_unit;
@@ -327,22 +343,50 @@ float height_of(vec4 s, int level, bool with_grain) {
 	else if (relief_mode == 4) h = coast_height(s) * relief_scale;
 	// Two grains: the orbit texture (broad, marbled) and the iteration bands themselves,
 	// a sawtooth with a cliff at every whole count, which is the terraced Frax look.
-	float grain = (s.a - 0.5) * 4.0 + (fract(s.r) - 0.5) * 1.5 * (1.0 - clamp(s.b, 0.0, 1.0));
-	if (with_grain) h += grain * bump_strength * unit_l;
+	h += grain_of(s) * bump_strength * unit_l * grain_k;
 	return h;
 }
 
 float height_at(int level, vec2 e0) {
 	bool d;
-	return height_of(sample_level(level, e0, d), level, true);
+	return height_of(sample_level(level, e0, d), level, 1.0);
+}
+
+// One texel's share of the far filter's weighted sums (relief_heights). acc0 holds the
+// weight, the inside share, the texture and the exterior weight; acc1 the exterior's log
+// distance and its palette phase as a unit vector (cos, sin of PI * k, k the palette
+// coordinate less the offset: palette() repeats every 2 of it). The distance and the phase
+// average over the exterior alone: the inside stores a log distance of -40 and max_iter,
+// which would drag the exterior's distance to nothing and its colour to the last band.
+void cross_acc(vec4 t, float w, float kscale, inout vec4 acc0, inout vec4 acc1) {
+	float we = w * (1.0 - t.b);
+	float th = PI * kscale * log2(1.0 + max(t.r, 0.0));
+	acc0 += vec4(w, w * t.b, w * t.a, we);
+	acc1 += vec4(we * t.g, we * cos(th), we * sin(th), 0.0);
+}
+
+// Cubic B-spline weights for texels -1, 0, 1, 2 about the sample's floor texel.
+vec4 bspline(float t) {
+	float t2 = t * t;
+	float t3 = t2 * t;
+	return vec4((1.0 - t) * (1.0 - t) * (1.0 - t), 3.0 * t3 - 6.0 * t2 + 4.0,
+		-3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0, t3) / 6.0;
 }
 
 // The relief normal needs the bilinear sample one texel either side of the point in x
 // and z. Those four and the centre share a 12-texel cross inside the 4x4 block (the four
 // corners are never read). Streaming row-by-row avoids a 16-vec4 local array (keeping
 // Adreno register occupancy high) and hoists layer_of(level) out of every fetch.
-void relief_heights(int level, vec2 e0, out float hx0, out float hx1, out float hz0, out float hz1,
-		out vec4 centre) {
+//
+// The same 12 texels feed the far filter when `gate` (0 to 1, how far the pixel's footprint
+// picked this level) is above 0: `filt` is their cubic B-spline mean (tapered to 0 on the
+// four corners of the 4x4, which are not fetched, and renormalised), and `u` is
+// how much the pixel should read it instead of `centre`, from how far the texels disagree:
+// the spread of the palette coordinate over the exterior, and how mixed inside and outside
+// are. The grain in the four heights fades by the same `u`. With `heights` false (a colour-only
+// call) the four heights, `rough` and `gk` are left at 0, 0 and 1.
+void relief_heights(int level, vec2 e0, float gate, bool heights, out float hx0, out float hx1, out float hz0,
+		out float hz1, out vec4 centre, out vec4 filt, out float u, out vec2 circ, out float rough, out float gk) {
 	ivec2 vt = view_texel0 >> level;
 	ivec2 rem = view_texel0 - (vt << level);
 	float sc = float(1 << level);
@@ -353,10 +397,38 @@ void relief_heights(int level, vec2 e0, out float hx0, out float hx1, out float 
 	ivec2 base = vt + ivec2(fl);
 	int layer = layer_of(level);
 	int mask = tex_size - 1;
+	bool filt_on = gate > 0.0;
+	vec4 bx = bspline(wl.x);
+	vec4 by = bspline(wl.y);
+	// The four corners of the 4x4 are not fetched, and which texels are corners changes when
+	// floor(f) steps, so a plain truncation dropped a tap of nonzero weight there and the mean
+	// jumped (a HOLLOW pixel could flip). Each tap's weight is scaled by 1 - sx * sy instead,
+	// sx going from 0 at half a texel from the sample to 1 at one texel or more: exactly 0 on
+	// the corners, and a continuous function of the sample's position everywhere.
+	vec4 sx = vec4(1.0, smoothstep(0.5, 1.0, wl.x), smoothstep(0.5, 1.0, 1.0 - wl.x), 1.0);
+	vec4 sy = vec4(1.0, smoothstep(0.5, 1.0, wl.y), smoothstep(0.5, 1.0, 1.0 - wl.y), 1.0);
+	vec4 cw0 = bx * by.x * (1.0 - sx * sy.x);
+	vec4 cw1 = bx * by.y * (1.0 - sx * sy.y);
+	vec4 cw2 = bx * by.z * (1.0 - sx * sy.z);
+	vec4 cw3 = bx * by.w * (1.0 - sx * sy.w);
+	vec4 acc0 = vec4(0.0);
+	vec4 acc1 = vec4(0.0);
+	float kscale = colour_freq * (palette_cycles > 1.5 ? palette_cycles : 1.0);
 
 	// Row j=0 (y = base.y - 1): only columns 0 and 1 are used (for sz0).
-	vec4 m01 = mix(fetch_layer(layer, mask, base + ivec2(0, -1)),
-		fetch_layer(layer, mask, base + ivec2(1, -1)), w.x);
+	vec4 t0 = fetch_layer(layer, mask, base + ivec2(0, -1));
+	vec4 t1 = fetch_layer(layer, mask, base + ivec2(1, -1));
+	vec4 m01 = mix(t0, t1, w.x);
+	float gt0 = 0.0;
+	float gt1 = 0.0;
+	if (filt_on) {
+		cross_acc(t0, cw0.y, kscale, acc0, acc1);
+		cross_acc(t1, cw0.z, kscale, acc0, acc1);
+		if (heights) {
+			gt0 = grain_of(t0);
+			gt1 = grain_of(t1);
+		}
+	}
 
 	// Row j=1 (y = base.y): all 4 columns.
 	vec4 r10 = fetch_layer(layer, mask, base + ivec2(-1, 0));
@@ -366,6 +438,12 @@ void relief_heights(int level, vec2 e0, out float hx0, out float hx1, out float 
 	vec4 m10 = mix(r10, r11, w.x);
 	vec4 m11 = mix(r11, r12, w.x);
 	vec4 m12 = mix(r12, r13, w.x);
+	if (filt_on) {
+		cross_acc(r10, cw1.x, kscale, acc0, acc1);
+		cross_acc(r11, cw1.y, kscale, acc0, acc1);
+		cross_acc(r12, cw1.z, kscale, acc0, acc1);
+		cross_acc(r13, cw1.w, kscale, acc0, acc1);
+	}
 
 	// Row j=2 (y = base.y + 1): all 4 columns.
 	vec4 r20 = fetch_layer(layer, mask, base + ivec2(-1, 1));
@@ -375,16 +453,84 @@ void relief_heights(int level, vec2 e0, out float hx0, out float hx1, out float 
 	vec4 m20 = mix(r20, r21, w.x);
 	vec4 m21 = mix(r21, r22, w.x);
 	vec4 m22 = mix(r22, r23, w.x);
+	if (filt_on) {
+		cross_acc(r20, cw2.x, kscale, acc0, acc1);
+		cross_acc(r21, cw2.y, kscale, acc0, acc1);
+		cross_acc(r22, cw2.z, kscale, acc0, acc1);
+		cross_acc(r23, cw2.w, kscale, acc0, acc1);
+	}
 
 	// Row j=3 (y = base.y + 2): only columns 0 and 1 are used (for sz1).
-	vec4 m31 = mix(fetch_layer(layer, mask, base + ivec2(0, 2)),
-		fetch_layer(layer, mask, base + ivec2(1, 2)), w.x);
-
-	hx0 = height_of(mix(m10, m20, w.y), level, true);
-	hx1 = height_of(mix(m12, m22, w.y), level, true);
-	hz0 = height_of(mix(m01, m11, w.y), level, true);
-	hz1 = height_of(mix(m21, m31, w.y), level, true);
+	t0 = fetch_layer(layer, mask, base + ivec2(0, 2));
+	t1 = fetch_layer(layer, mask, base + ivec2(1, 2));
+	vec4 m31 = mix(t0, t1, w.x);
 	centre = mix(m11, m21, w.y);
+
+	filt = centre;
+	u = 0.0;
+	circ = vec2(0.0);
+	rough = 0.0;
+	if (filt_on) {
+		cross_acc(t0, cw3.y, kscale, acc0, acc1);
+		cross_acc(t1, cw3.z, kscale, acc0, acc1);
+		float wsum = max(acc0.x, 1e-6);
+		float p = acc0.y / wsum;
+		float spread = 0.0;
+		if (acc0.w > 1e-3 * wsum) {
+			// Stored the way a bilinear sample carries it, the inside's -40 mixed in by the
+			// inside share, so STYLE, NEAR and COAST decode it as they decode `centre`.
+			filt.g = mix(acc1.x / acc0.w, -40.0, p);
+			// The mean phase vector: its angle is the cross's palette phase, its length how
+			// far the texels agree on it (1 all one colour, 0 spread round the whole ramp).
+			circ = acc1.yz / acc0.w;
+			spread = 1.0 - length(circ);
+		}
+		filt.b = p;
+		filt.a = acc0.z / wsum;
+		// 1 - R of 0.02 is texels about a sixteenth of a band apart, 0.3 about a quarter.
+		u = gate * max(smoothstep(0.02, 0.3, spread), smoothstep(0.04, 0.16, p * (1.0 - p)));
+		if (heights) {
+			// The grain's mean squared step between neighbouring texels, over the 16 neighbour
+			// pairs in the cross: how rough the surface the fade flattens was (Toksvig).
+			float g10 = grain_of(r10), g11 = grain_of(r11), g12 = grain_of(r12), g13 = grain_of(r13);
+			float g20 = grain_of(r20), g21 = grain_of(r21), g22 = grain_of(r22), g23 = grain_of(r23);
+			float g30 = grain_of(t0), g31 = grain_of(t1);
+			vec4 dh0 = vec4(gt1 - gt0, g11 - g10, g12 - g11, g13 - g12);
+			vec4 dh1 = vec4(g21 - g20, g22 - g21, g23 - g22, g31 - g30);
+			vec4 dv0 = vec4(g11 - gt0, g12 - gt1, g20 - g10, g21 - g11);
+			vec4 dv1 = vec4(g22 - g12, g23 - g13, g30 - g21, g31 - g22);
+			// Each pair counts by the smaller of its two taps' weights, so a pair whose texel
+			// leaves the cross when floor(f) steps has no weight by then and `rough` (and the
+			// lighting Toksvig takes from it) does not jump at texel boundaries.
+			vec4 eh0 = min(vec4(cw0.y, cw1.x, cw1.y, cw1.z), vec4(cw0.z, cw1.y, cw1.z, cw1.w));
+			vec4 eh1 = min(vec4(cw2.x, cw2.y, cw2.z, cw3.y), vec4(cw2.y, cw2.z, cw2.w, cw3.z));
+			vec4 ev0 = min(vec4(cw1.y, cw1.z, cw2.x, cw2.y), vec4(cw0.y, cw0.z, cw1.x, cw1.y));
+			vec4 ev1 = min(vec4(cw2.z, cw2.w, cw3.y, cw3.z), vec4(cw1.z, cw1.w, cw2.y, cw2.z));
+			float ew = dot(eh0 + eh1 + ev0 + ev1, vec4(1.0));
+			rough = (dot(eh0, dh0 * dh0) + dot(eh1, dh1 * dh1) + dot(ev0, dv0 * dv0)
+				+ dot(ev1, dv1 * dv1)) / max(ew, 1e-6);
+		}
+	}
+
+	gk = 1.0;
+	hx0 = 0.0;
+	hx1 = 0.0;
+	hz0 = 0.0;
+	hz1 = 0.0;
+	// A colour-only call (the far filter without relief) reads no heights.
+	if (!heights) return;
+	if (filt_on) {
+		float bc = bump_strength * (relief_mode == 4 ? 1.3 : relief_contrast);
+		// rough * bc^2 is about twice the mean squared slope the grain puts into
+		// relief_normal() where neighbouring texels are unrelated. Past about 1, the normal
+		// turns half way over from one texel to the next: at a pixel a texel, noise that
+		// every movement of the head redraws. Smooth marbling under 0.1 keeps its relief.
+		gk = 1.0 - max(u, gate * smoothstep(0.1, 1.0, rough * bc * bc));
+	}
+	hx0 = height_of(mix(m10, m20, w.y), level, gk);
+	hx1 = height_of(mix(m12, m22, w.y), level, gk);
+	hz0 = height_of(mix(m01, m11, w.y), level, gk);
+	hz1 = height_of(mix(m21, m31, w.y), level, gk);
 }
 
 // The displaced big shape at a level-0 texel offset from the viewer, at a fractional level
@@ -404,10 +550,10 @@ float shape_height(vec2 e0p, float lod, out bool inside) {
 	int lb = min(la + 1, max_level);
 	bool ib;
 	vec4 a = sample_level(la, e0p, inside);
-	float ha = height_of(a, la, false);
+	float ha = height_of(a, la, 0.0);
 	if (k <= 0.0 || lb == la || !in_window(lb, e0p)) return ha;
 	vec4 b = sample_level(lb, e0p, ib);
-	return mix(ha, height_of(b, lb, false), k);
+	return mix(ha, height_of(b, lb, 0.0), k);
 }
 
 void vertex() {
@@ -892,6 +1038,10 @@ void fragment() {
 	float lod_fp = log2(max(fp, 1e-6));
 	float lod_win = log2(max(max(abs(e0.x), abs(e0.y)), 1e-3) / (0.5 * R));
 	float lod = clamp(max(lod_fp, lod_win), float(min_level), float(max_level));
+	// The far filter (far_filter) works where the footprint picked the level, so a texel is a
+	// pixel or less. Where the window forced a coarser level, texels are drawn several pixels
+	// wide, hold still under a moving head, and keep their crisp own values.
+	float gate = far_filter * smoothstep(-1.0, -0.25, lod_fp - lod);
 	int l0 = int(floor(lod));
 	float k = fract(lod);
 	// GLOBE's vault hands over to the next level only in the last quarter of each, as the relief
@@ -925,30 +1075,57 @@ void fragment() {
 	// Relief needs a 12-texel cross at l0 that contains this sample: fetch it once, up front.
 	bool relief_on = relief_mode != 0 || bump_strength > 0.0;
 	bool relief_fetch = relief_on && t_rel > 0.0 && fetch;
+	bool cross_fetch = (relief_fetch || gate > 0.0) && fetch;
 	float hx0 = 0.0;
 	float hx1 = 0.0;
 	float hz0 = 0.0;
 	float hz1 = 0.0;
 	vec4 sa = vec4(0.0);
-	if (relief_fetch) {
-		relief_heights(l0, e0, hx0, hx1, hz0, hz1, sa);
+	vec4 fa = vec4(0.0);
+	float ua = 0.0;
+	vec2 ca = vec2(0.0);
+	float ra = 0.0;
+	float gka = 1.0;
+	if (cross_fetch) {
+		relief_heights(l0, e0, gate, relief_fetch, hx0, hx1, hz0, hz1, sa, fa, ua, ca, ra, gka);
 	} else if (fetch) {
 		bool d0;
 		sa = sample_level(l0, e0, d0);
 	}
 	// When blending normals to l1 (kn > 0), fetch l1's relief block once and reuse its centre
 	// as sb instead of calling sample_level(l1) and then re-fetching the same 4 texels later.
-	float kn = relief_fetch ? smoothstep(0.75, 1.0, k) : 0.0;
+	// The last quarter of each level: the relief normals blend to l1 (kn), and l1's far
+	// filter fades in (kf), so l1 is fully filtered by the time it becomes l0.
+	float kf = smoothstep(0.75, 1.0, k);
+	float kn = relief_fetch ? kf : 0.0;
 	bool need_n1 = kn > 0.0 && l1 != l0 && in1;
+	bool cross1 = kf > 0.0 && l1 != l0 && in1 && cross_fetch;
 	float a0 = 0.0, a1 = 0.0, b0 = 0.0, b1 = 0.0;
 	vec4 sb = sa;
-	if (need_n1) {
-		relief_heights(l1, e0, a0, a1, b0, b1, sb);
+	vec4 fb = vec4(0.0);
+	float ub = 0.0;
+	vec2 cb = vec2(0.0);
+	float rb = 0.0;
+	float gkb = 1.0;
+	if (cross1) {
+		relief_heights(l1, e0, gate, need_n1, a0, a1, b0, b1, sb, fb, ub, cb, rb, gkb);
+		ub *= kf;
 	} else if (k > 0.0) {
 		bool d1;
 		sb = sample_level(l1, e0, d1);
 	}
-	vec4 s = mix(sa, sb, k);
+	// Where the cross disagrees, the filtered mean. Before the last quarter l1's share stays
+	// its bilinear sample: its texels are twice the size, which is what the hand-over is for.
+	vec4 s = mix(mix(sa, fa, ua), mix(sb, fb, ub), k);
+	// The unfiltered sample, for the tests that choose where an orbit comes from (GLOBE's
+	// clipmap veto, NEAR's eligibility). A filtered coverage or count crosses their thresholds
+	// wherever an inside texel enters the cross, which would switch the source at texel edges.
+	vec4 s_pt = mix(sa, sb, k);
+	// Each level's phase counts by its share of the filtered colour.
+	float wfa = (1.0 - k) * ua;
+	float wfb = k * ub;
+	float u_f = wfa + wfb;
+	vec2 circ_f = (wfa * ca + wfb * cb) / max(u_f, 1e-6);
 	bool valid = in0;
 	// GLOBE: the share of this pixel's sample that is the clipmap's, which is the share its
 	// relief normal may have. Nothing from the clipmap, no relief: a flat normal.
@@ -972,7 +1149,7 @@ void fragment() {
 		// Where the clipmap already answers what the budget cannot (the set's inside, or a count
 		// past the budget), or where float32 cannot place the far fill's point (far_coarse), the
 		// clipmap stands alone.
-		if (valid && (s.b > 0.0 || s.r >= globe_far_iter || far_coarse)) {
+		if (valid && (s_pt.b > 0.0 || s_pt.r >= globe_far_iter || far_coarse)) {
 			w_far = 0.0;
 		}
 		if (w_far > 0.0) {
@@ -984,7 +1161,10 @@ void fragment() {
 			if (valid) {
 				// The band: the share the budget has not settled keeps the clipmap.
 				s = mix(s, sf, w_far * e);
+				s_pt = mix(s_pt, sf, w_far * e);
 				data_w *= 1.0 - w_far * e;
+				// The far filter's colour keeps the clipmap's share only.
+				u_f *= 1.0 - w_far * e;
 			} else {
 				if (e < 1.0 && pure_cap) {
 					// The pure cap looked no level up; an unsettled orbit reads the first that
@@ -1000,7 +1180,21 @@ void fragment() {
 						if (ld < max_level) {
 							fade = max(fade, window_fade(max_level, e0, fp));
 						}
-						vec4 sd = sample_level(ld, e0, dd);
+						vec4 sd;
+						// The far filter, as the clipmap path above has it: the vault's texels
+						// are a pixel or less wherever the footprint picked the level, and the
+						// band below the cap reads them filtered.
+						float ud = 0.0;
+						if (gate > 0.0) {
+							float qx0, qx1, qz0, qz1, rd, gkd;
+							vec4 fd;
+							vec2 cd;
+							relief_heights(ld, e0, gate, false, qx0, qx1, qz0, qz1, sd, fd, ud, cd, rd, gkd);
+							sd = mix(sd, fd, ud);
+							circ_f = cd;
+						} else {
+							sd = sample_level(ld, e0, dd);
+						}
 						// The set's inside stores max_iter as its count. Blended in with the
 						// fade it drew palette colours for counts nothing has (a violet seam on
 						// the inside colour), so the inside share keeps the exterior's count until
@@ -1008,12 +1202,17 @@ void fragment() {
 						float kr = pow(fade, 1.0 / max(1.0 - clamp(sd.b, 0.0, 1.0), 0.02));
 						su = vec4(mix(su.r, sd.r, kr), mix(su.gba, sd.gba, fade));
 						kept = fade;
+						// The filtered colour's share of the pixel: the clipmap's, as `su`
+						// carries it into the mix with the far fill below.
+						u_f = ud * fade * (1.0 - e);
 					}
 					far_open = (1.0 - e) * (1.0 - kept);
 				} else {
 					far_open = 1.0 - e;
 				}
 				s = mix(su, sf, e);
+				// Past the data the cap's sample is all there is, its fallback level filtered.
+				s_pt = s;
 			}
 		}
 		valid = true;
@@ -1024,13 +1223,13 @@ void fragment() {
 		float fpg_n = sqrt(length(dFdx(e0)) * length(dFdy(e0)));
 		// Octaves the sampled texel is coarser than this pixel.
 		float mag = float(l0) + k - log2(max(fpg_n, 1e-9));
-		float ibn = clamp(s.b, 0.0, 0.999);
-		float de_tex = exp2((s.g + 40.0 * ibn) / (1.0 - ibn)) / (texel0 * exp2(float(l0)));
+		float ibn = clamp(s_pt.b, 0.0, 0.999);
+		float de_tex = exp2((s_pt.g + 40.0 * ibn) / (1.0 - ibn)) / (texel0 * exp2(float(l0)));
 		bool near_set = ibn > 0.001 || de_tex < 4.0;
 		// A texel on the set's edge can only be settled per pixel when the budget reaches
 		// max_iter; below it every such pixel spent the whole budget and kept the texel.
-		bool mixed = s.b > 0.001 && s.b < 0.999;
-		bool cheap = mixed ? near_max_iter <= near_iter : s.r < float(near_iter);
+		bool mixed = s_pt.b > 0.001 && s_pt.b < 0.999;
+		bool cheap = mixed ? near_max_iter <= near_iter : s_pt.r < float(near_iter);
 		float c_ratio = max(1.0, length(near_c.xz)) / (texel0 * max(fpg_n, 1e-9));
 		// Only where a texel spans two pixels or more: below that the bilinear is already
 		// close, and the headset paid full price for a change nobody could see.
@@ -1042,7 +1241,12 @@ void fragment() {
 			vec2 tr;
 			vec4 r = near_julia != 0 ? near_escape(near_julia_c, cp, near_iter, ok, nn, tr)
 				: near_escape(cp, vec2(0.0), near_iter, ok, nn, tr);
-			if (ok) s = mix(s, r, smoothstep(0.75, 1.25, mag));
+			if (ok) {
+				float wn = smoothstep(0.75, 1.25, mag);
+				s = mix(s, r, wn);
+				// What NEAR replaced is its own orbit, not the clipmap's filtered colour.
+				u_f *= 1.0 - wn;
+			}
 		}
 	}
 
@@ -1064,6 +1268,21 @@ void fragment() {
 	// modulation, the interior from its own orbit-trap channel.
 	float v = log2(1.0 + s.r) * colour_freq + colour_offset;
 	vec3 col = palette(v);
+	// The far filter's colour (relief_heights): the palette at the cross's mean phase, faded
+	// toward the whole ramp's mean as the phases spread, which is the colour a field of
+	// texels in every band averages to. Averaging the counts first and taking the palette of
+	// that drew smooth false bands through the ramp wherever the counts happened to average.
+	if (u_f > 0.0) {
+		vec3 c_far = (pal0 + 2.0 * (pal1 + pal2 + pal3) + pal4) / 8.0;
+		// atan(0, 0) is undefined (NaN on some GPUs), and a phase vector that short carries
+		// no phase: the ramp mean alone.
+		float rc = clamp(length(circ_f), 0.0, 1.0);
+		if (rc > 1e-4) {
+			float cyc = palette_cycles > 1.5 ? palette_cycles : 1.0;
+			c_far = mix(c_far, palette(atan(circ_f.y, circ_f.x) / (PI * cyc) + colour_offset), rc);
+		}
+		col = mix(col, c_far, u_f);
+	}
 	col *= mix(1.0, 0.45 + 1.1 * s.a, texture_strength * sharp);
 	float inside = clamp(s.b, 0.0, 1.0);
 	// PASSTHROUGH_DISCARD (injected by FractalGround only when inside_passthrough is active,
@@ -1102,14 +1321,18 @@ void fragment() {
 		vec3 n = vec3(0.0, 1.0, 0.0);
 		float lap = 0.0;
 		if (relief_fetch) {
-			relief_normal(m, l0, hx0, hx1, hz0, hz1, height_of(sa, l0, true), n, lap);
+			relief_normal(m, l0, hx0, hx1, hz0, hz1, height_of(sa, l0, gka), n, lap);
 			if (need_n1) {
 				vec3 n1;
 				float lap1;
-				relief_normal(m, l1, a0, a1, b0, b1, height_of(sb, l1, true), n1, lap1);
+				relief_normal(m, l1, a0, a1, b0, b1, height_of(sb, l1, gkb), n1, lap1);
 				n = normalize(mix(n, n1, kn));
 				lap = mix(lap, lap1, kn);
 			}
+			// The terraces' slope between texels that disagree is a random facet per texel:
+			// where the far filter reads the mean colour, the light reads a level floor.
+			n = normalize(mix(n, vec3(0.0, 1.0, 0.0), u_f));
+			lap *= 1.0 - u_f;
 			if (globe) {
 				n = normalize(mix(vec3(0.0, 1.0, 0.0), n, t_rel * data_w));
 				lap *= t_rel * data_w;
@@ -1124,13 +1347,28 @@ void fragment() {
 		}
 		n_w = n;
 		float diff = max(dot(n_l, L), 0.0);
+		// What the grain fade took out of the normal, put back as the darkening a rough
+		// surface averages to: the mean normal of a patch whose slopes vary by s is about
+		// 1 / sqrt(1 + s^2) long (Toksvig), and the light falls with it. Without it the far
+		// field came out a fifth brighter than the same field drawn rough. s^2 here is
+		// relief_heights()'s rough * bc^2, which overstates it about twice where texels are
+		// unrelated and less where they are not; tools/ground_flicker.sh measured that
+		// estimate holding the far field within about 5% of its unfiltered brightness.
+		if (relief_fetch && gate > 0.0) {
+			float gfade = (1.0 - gka) * ra;
+			if (need_n1) {
+				gfade = mix(gfade, (1.0 - gkb) * rb, kn);
+			}
+			float bc = bump_strength * (relief_mode == 4 ? 1.3 : relief_contrast);
+			diff /= sqrt(1.0 + gfade * bc * bc);
+		}
 		float spec = 0.0;
 		if (sharp > 0.0 && inside < 1.0) {
 			float ndh = max(dot(half_dir(L, V_l), n_l), 0.0);
 			float s2 = ndh * ndh;
 			float s4 = s2 * s2;
 			float s8 = s4 * s4;
-			spec = (s8 * s8 * s8) * 0.12 * sharp;
+			spec = (s8 * s8 * s8) * 0.12 * sharp * (1.0 - u_f);
 		}
 		// Cavity: a positive Laplacian is a hollow, and hollows sit in shade. This is
 		// what stops a terrain read like a bas-relief with a torch on it.
@@ -1151,7 +1389,7 @@ void fragment() {
 		float f4 = min(fract(band * 0.25), 1.0 - fract(band * 0.25)) * 4.0;
 		float heavy = 1.0 - smoothstep(0.0, wd * 2.0 + 0.03, f4);
 		float fade = 1.0 - smoothstep(0.12, 0.35, wd);
-		float ink = clamp(0.45 * line + 0.35 * heavy, 0.0, 0.7) * fade * (1.0 - inside);
+		float ink = clamp(0.45 * line + 0.35 * heavy, 0.0, 0.7) * fade * (1.0 - inside) * (1.0 - u_f);
 		// GLOBE's unsettled exterior keeps the heavy line it has at both of the budget's resting
 		// values (8 and 32 are multiples of four, and the region is one count): while the budget
 		// climbs between them its count crosses every whole number, and the whole region

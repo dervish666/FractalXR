@@ -5,6 +5,15 @@ All notable changes to FractalXR are documented here. Format based on
 
 ## [Unreleased]
 
+### GROUND far-field shimmer, 2026-11-25
+
+- The ground's far field shimmers less: under a sub-pixel drift the default look's flicker score falls from 8.9 to 3.5 on the Julia field and from 4.4 to 2.3 on the Mandelbrot (`tools/ground_flicker.sh`). Each clipmap texel holds one escape-time sample, and near the set the fractal's detail is finer than a far texel, so neighbouring far texels were unrelated draws: inside the set, just outside, any band of the palette. Where the level is picked by the pixel's footprint, a texel is a pixel or less, and every movement of the head landed each pixel on a different draw. `ground.gdshader` now has a far filter (`far_filter`, on by default) that works only there:
+  - where the 12 texels round a pixel disagree (the spread of their palette phase, or a mix of inside and outside), the pixel takes their cubic B-spline mean, averaged in palette space: the palette at the mean phase, faded toward the whole ramp's mean as the phases spread. Averaging the counts first and taking the palette of that drew smooth false bands through the ramp;
+  - the grain bump fades where its own slopes are rough (it kept the same steepness at every distance, so far away it was a normal map with no mipmaps), and the light dims by how rough it was (Toksvig), which holds the far field within a few percent of its old brightness;
+  - the relief normal, the specular and TERRAIN's contour ink fade with the disagreement (COAST keeps its own contour ink);
+  - GLOBE's vault reads the clipmap through the same filter where its far orbit is unsettled.
+- Resolved detail keeps its own value, and so does everything nearer, where the window forces texels several pixels wide. `tools/ground_flicker.sh` measures it off against on: the flat look's flicker falls from 3.4 to 1.6 (Julia) and from 1.9 to 1.0 (Mandelbrot), the mean brightness over the shared ground stays within 1.5% in the default look and 3% in the flat one, and the near ground keeps over 93% of its gradient energy. On the Mac at 2x scale the frame costs 13 to 18% more in a view that is mostly far field. The Quest's frame time and how it looks in the headset are untested.
+
 ## [0.10.0] - 2026-11-25
 
 The first SideQuest Early Access build, release-signed with a new key (`fractalxr`, made
