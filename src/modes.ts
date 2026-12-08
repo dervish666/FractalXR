@@ -3,7 +3,7 @@ import type { WebGLRenderer } from 'three'
 export type ModeId = 'flames' | 'zoom' | 'splat'
 
 export const MODE_PATH: Record<ModeId, string> = {
-  flames: '/',
+  flames: '/flames',
   zoom: '/zoom',
   splat: '/splat',
 }

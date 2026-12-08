@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FractalXR — WebXR Flames Preview</title>
+    <meta name="description" content="Interactive WebXR 3D fractal flame preview in your browser — or get the native Meta Quest 3 app at fractalxr.uk." />
+    <meta name="theme-color" content="#05060a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div id="overlay">
+      <h1>FractalXR <span style="font-size:0.75rem;letter-spacing:0.1em;opacity:0.75;vertical-align:middle">WEBXR PREVIEW</span></h1>
+      <p>Legacy browser preview. For all 5 modes (Flame, Bulb, Ground, Tree, IFS) at native frame rate on <strong>Meta&nbsp;Quest&nbsp;3</strong>, <a href="/" style="color:#7ad7ff;pointer-events:auto">get the native app</a>.</p>
+      <p class="modes-label">Browser previews:</p>
+      <nav id="modes">
+        <a class="mode-card" href="/">
+          <span class="mc-title">← FractalXR Home</span>
+          <span class="mc-sub">Native Quest 3 app, screenshots, SideQuest &amp; APK download</span>
+        </a>
+        <a class="mode-card" href="/flames">
+          <span class="mc-here">you are here</span>
+          <span class="mc-title">Flames</span>
+          <span class="mc-sub">3D fractal flames you breed, mutate and fly through</span>
+        </a>
+        <a class="mode-card" href="/zoom">
+          <span class="mc-title">Relief zoom</span>
+          <span class="mc-sub">a Mandelbrot you dive into as a 3D landscape</span>
+        </a>
+        <a class="mode-card" href="/splat">
+          <span class="mc-title">Splat</span>
+          <span class="mc-sub">a Gaussian-splat Mandelbulb you can stand inside</span>
+        </a>
+      </nav>
+      <div id="desk-controls">
+        <span class="dc-label">Controls:</span>
+        <span class="dc-keys"><kbd>drag</kbd> orbit&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>R</kbd> new flame&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>E</kbd> mutate&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>B</kbd> breed&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>A</kbd> auto-generate&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>1</kbd>–<kbd>9</kbd> gallery</span>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

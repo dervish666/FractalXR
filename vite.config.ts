@@ -17,9 +17,8 @@ export default defineConfig({
   base: './', // relative paths so static-host deploys work from any subpath
   build: {
     rollupOptions: {
-      // zoom.html is a second entry point: the relief zoomer, its own renderer and its own
-      // WebXR session, sharing only the shader helpers and the palette with the main app.
-      input: { main: 'index.html', zoom: 'zoom.html', splat: 'splat.html' },
+      // Multi-page inputs: landing page (index.html) plus the legacy WebXR previews.
+      input: { main: 'index.html', flames: 'flames.html', zoom: 'zoom.html', splat: 'splat.html' },
     },
   },
 })

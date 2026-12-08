@@ -4,22 +4,67 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05060a">
-  <title>FractalXR Quest app privacy policy</title>
+  <title>FractalXR — Quest App Privacy Policy</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <style>
+    @font-face {
+      font-family: 'Space Grotesk';
+      src: url('/fonts/SpaceGrotesk-VF.ttf') format('truetype');
+      font-weight: 300 700;
+      font-style: normal;
+      font-display: swap;
+    }
     :root { color-scheme: dark; }
-    body { margin: 0; background: #05060a; color: #e8ecff; font: 1rem/1.65 system-ui, sans-serif; }
-    main { max-width: 44rem; margin: 4rem auto; padding: 0 1.5rem; }
-    h1 { color: #7ad7ff; font-weight: 600; line-height: 1.2; }
-    h2 { margin-top: 2rem; font-size: 1.2rem; }
-    a { color: #b88bff; }
-    a:focus-visible { outline: 2px solid #7ad7ff; outline-offset: 4px; }
-    .date { color: #b6bdd4; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #05060a;
+      color: #edf1f8;
+      font: 1rem/1.68 'Space Grotesk', system-ui, sans-serif;
+      padding: 3rem 1.25rem 4rem;
+    }
+    main {
+      position: relative;
+      max-width: 46rem;
+      margin: 0 auto;
+      padding: 2.25rem 2.25rem 2.25rem 3rem;
+      background: #10151f;
+      border: 1px solid rgba(195, 205, 220, 0.16);
+      border-radius: 18px;
+      clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+    }
+    .spine {
+      position: absolute;
+      left: 14px;
+      top: 22px;
+      bottom: 28px;
+      width: 4px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #ff8a3d, #b48cff, #3dd9c4, #8be05c, #6fb8ff);
+    }
+    .eyebrow {
+      margin: 0 0 0.4rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #ff8a3d;
+    }
+    h1 { margin: 0; font-size: 2rem; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; }
+    h2 { margin-top: 2rem; margin-bottom: 0.45rem; font-size: 1.15rem; color: #edf1f8; }
+    p { color: #c3cddc; margin: 0.65rem 0; }
+    a { color: #6fb8ff; text-decoration: none; border-bottom: 1px solid rgba(111, 184, 255, 0.4); }
+    a:hover { border-color: #6fb8ff; }
+    a:focus-visible { outline: 2px solid #ff8a3d; outline-offset: 4px; }
+    .date { color: #8a96ab; font-size: 0.9rem; margin-top: 0.35rem; }
+    .back { margin-top: 2.25rem; }
   </style>
 </head>
 <body>
   <main>
-    <h1>FractalXR privacy policy</h1>
+    <div class="spine" aria-hidden="true"></div>
+    <p class="eyebrow">FractalXR · uk.fractalxr.app</p>
+    <h1>Privacy Policy</h1>
     <p class="date">Updated 13 November 2026</p>
     <p>This policy covers the native FractalXR app for Meta Quest.</p>
     <h2>Data and network access</h2>
@@ -37,7 +82,7 @@
     <h2>Contact</h2>
     <p>Ask a question or report a problem at
       <a href="https://github.com/dervish666/FractalXR/issues">FractalXR issues on GitHub</a>.</p>
-    <p><a href="/">FractalXR home</a></p>
+    <p class="back"><a href="/">← Back to FractalXR</a></p>
   </main>
 </body>
 </html>

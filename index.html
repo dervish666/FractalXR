@@ -3,46 +3,619 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FractalXR — 3D fractal flames in VR</title>
-    <meta name="description" content="Breed, morph and fly through glowing 3D fractal flames — in your browser, or in full VR / mixed reality on a Meta Quest 3." />
+    <title>FractalXR — Hold a fractal in your hands on Meta Quest 3</title>
+    <meta
+      name="description"
+      content="Real-time GPU fractals you can hold, pull open and walk through on Meta Quest 3. Five live worlds — Flame, Bulb, Ground, Tree and IFS — in the void or in passthrough. Free, offline, zero permissions."
+    />
     <meta name="theme-color" content="#05060a" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <!-- link unfurls (Reddit / Discord / X) -->
+    <link rel="preload" href="/fonts/SpaceGrotesk-VF.ttf" as="font" type="font/ttf" crossorigin />
+
+    <!-- Open Graph / Social unfurls -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="FractalXR — 3D fractal flames in VR" />
-    <meta property="og:description" content="Breed, morph and fly through glowing 3D fractal flames — in your browser, or in full VR / mixed reality on a Meta Quest 3." />
+    <meta property="og:title" content="FractalXR — Real-time 3D fractals on Meta Quest 3" />
+    <meta
+      property="og:description"
+      content="Hold a fractal in your hands, pull it open and walk through it. Five real-time GPU fractal worlds computed live on Quest 3 — Flame, Bulb, Ground, Tree and IFS."
+    />
     <meta property="og:url" content="https://fractalxr.uk/" />
     <meta property="og:image" content="https://fractalxr.uk/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="FractalXR — 3D fractal flames in VR" />
-    <meta name="twitter:description" content="Breed, morph and fly through glowing 3D fractal flames — in your browser, or in full VR / mixed reality on a Meta Quest 3." />
+    <meta name="twitter:title" content="FractalXR — Real-time 3D fractals on Meta Quest 3" />
+    <meta
+      name="twitter:description"
+      content="Five live GPU fractal worlds on Meta Quest 3 — in the void or floating in your room. Free, offline, zero permissions."
+    />
     <meta name="twitter:image" content="https://fractalxr.uk/og.png" />
   </head>
   <body>
-    <div id="overlay">
-      <h1>FractalXR</h1>
-      <p>Generative fractals in the browser, best in VR on a <strong>Meta&nbsp;Quest&nbsp;3</strong>: press <strong>Enter&nbsp;VR</strong> or <strong>Enter&nbsp;MR</strong> below.</p>
-      <p class="modes-label">Three ways in — all live on this site:</p>
-      <nav id="modes">
-        <a class="mode-card" href="/">
-          <span class="mc-here">you are here</span>
-          <span class="mc-title">Flames</span>
-          <span class="mc-sub">3D fractal flames you breed, mutate and fly through</span>
+    <a class="skip-link" href="#modes">Skip to content</a>
+
+    <!-- Top Navigation -->
+    <header class="site-header" id="top">
+      <div class="container nav-inner">
+        <a class="brand" href="#top" aria-label="FractalXR home">
+          <img class="brand-icon" src="/media/app-icon.webp" alt="" width="30" height="30" />
+          <span class="brand-word">Fractal<span class="brand-xr">XR</span></span>
         </a>
-        <a class="mode-card" href="/zoom">
-          <span class="mc-title">Relief zoom</span>
-          <span class="mc-sub">a Mandelbrot you dive into as a 3D landscape</span>
-        </a>
-        <a class="mode-card" href="/splat">
-          <span class="mc-title">Splat</span>
-          <span class="mc-sub">a Gaussian-splat Mandelbulb you can stand inside</span>
-        </a>
-      </nav>
-      <div id="desk-controls">
-        <span class="dc-label">No headset? Play right here in your browser:</span>
-        <span class="dc-keys"><kbd>drag</kbd> orbit&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>R</kbd> new flame&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>E</kbd> mutate&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>B</kbd> breed&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>A</kbd> auto-generate&nbsp;&nbsp;·&nbsp;&nbsp;<kbd>1</kbd>–<kbd>9</kbd> gallery</span>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#modes">5 Modes</a>
+          <a href="#styles">Styles &amp; Themes</a>
+          <a href="#craft">VR &amp; Controls</a>
+          <a href="#get">Get It</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn btn-sm btn-ghost" href="/flames">Browser Preview</a>
+          <a class="btn btn-sm btn-primary" href="#get">Get for Quest 3</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- HERO: Live GPU 3D Fractal Flame + Asymmetric Instrument Layout -->
+      <section class="hero" id="hero-stage" aria-label="Introduction">
+        <div class="hero-backdrop" aria-hidden="true">
+          <img
+            class="hero-fallback"
+            src="/media/flame-vortex.webp"
+            alt=""
+            width="1600"
+            height="900"
+            fetchpriority="high"
+          />
+          <canvas id="hero-canvas"></canvas>
+          <div class="hero-vignette"></div>
+        </div>
+
+        <div class="container hero-inner">
+          <div class="hero-copy">
+            <div class="eyebrow">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span>Native Meta Quest 3 &amp; 3S · v0.10.0 · Free &amp; Open Source</span>
+            </div>
+
+            <h1 class="hero-title">
+              Hold a fractal<br />
+              in your hands.<br />
+              <span class="hero-title-accent">Walk right through it.</span>
+            </h1>
+
+            <p class="hero-lead">
+              Every form in FractalXR is computed live on your headset’s GPU — never a pre-rendered
+              video or static mesh. Bring it closer and finer detail keeps arriving, in the deep
+              void or hanging in your living room via passthrough.
+            </p>
+
+            <div class="hero-cta">
+              <a class="btn btn-primary btn-lg" href="#get">
+                <span>Get for Meta Quest</span>
+                <span class="btn-arrow" aria-hidden="true">↓</span>
+              </a>
+              <a class="btn btn-secondary btn-lg" href="#modes">Explore the 5 Modes</a>
+            </div>
+
+            <p class="hero-subnote">
+              Launching on <strong>SideQuest Early Access</strong> · Direct release APK live now ·
+              <a href="/flames">Try the legacy WebXR preview →</a>
+            </p>
+          </div>
+
+          <!-- Live Flame HUD Control Pill -->
+          <div class="hero-hud" aria-label="Live background fractal controls">
+            <div class="hud-meta">
+              <span class="hud-badge">LIVE WEBGL2 GPU</span>
+              <span class="hud-preset" id="hero-preset-name">Vortex</span>
+              <span class="hud-hint">Drag anywhere to orbit</span>
+            </div>
+            <div class="hud-controls">
+              <button class="hud-btn" id="hero-next" type="button">Next flame</button>
+              <button class="hud-btn" id="hero-theme" type="button">Theme</button>
+              <button class="hud-btn" id="hero-pause" type="button" aria-pressed="false">Pause</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Factual Spec Strip -->
+        <div class="spec-strip">
+          <div class="container spec-grid">
+            <div class="spec-item">
+              <span class="spec-val">5</span>
+              <span class="spec-lbl">Live Fractal Modes</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">75</span>
+              <span class="spec-lbl">Built-in Forms</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">~1M</span>
+              <span class="spec-lbl">Live GPU Points</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">26</span>
+              <span class="spec-lbl">Colour Themes</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">12</span>
+              <span class="spec-lbl">Art Styles &amp; Finishes</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">0</span>
+              <span class="spec-lbl">Permissions or Trackers</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 1: FIVE MODES (Wrist-Menu Interactive Showcase) -->
+      <section class="section" id="modes" aria-labelledby="modes-heading">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow-quiet">FIVE REAL-TIME WORLDS</p>
+            <h2 id="modes-heading">One headset. Five distinct engines.</h2>
+            <p class="section-sub">
+              Pick a mode from the rail — just like the top bar of FractalXR’s wrist menu. Every
+              picture below is an unretouched capture straight from the native Godot renderer.
+            </p>
+          </div>
+
+          <div class="instrument-panel mode-stage" id="mode-panel" data-mode="flame">
+            <div class="palette-spine" aria-hidden="true">
+              <span class="spine-dot" style="top: 12%"></span>
+              <span class="spine-dot" style="top: 46%"></span>
+              <span class="spine-dot" style="top: 84%"></span>
+            </div>
+
+            <!-- Wrist-Menu Mode Rail -->
+            <div class="mode-rail" role="tablist" aria-label="FractalXR modes" id="mode-tabs">
+              <!-- Populated by src/landing/main.ts -->
+            </div>
+
+            <div class="mode-body">
+              <!-- Left: Visual Stage + Angle Selector -->
+              <div class="mode-visual">
+                <figure class="stage-frame">
+                  <button
+                    class="stage-zoom-btn"
+                    id="mode-zoom-trigger"
+                    type="button"
+                    aria-label="Inspect full-resolution screenshot"
+                  >
+                    <img
+                      id="mode-main-img"
+                      src="/media/flame-vortex.webp"
+                      alt="FractalXR FLAME mode — Vortex preset"
+                      width="1600"
+                      height="900"
+                    />
+                    <span class="zoom-chip">Inspect ↗</span>
+                  </button>
+                  <figcaption class="stage-caption">
+                    <span class="caption-tag" id="mode-shot-label">Vortex</span>
+                    <span class="caption-text" id="mode-shot-caption"></span>
+                  </figcaption>
+                </figure>
+
+                <div class="shot-thumbs" id="mode-thumbs" role="group" aria-label="Mode gallery views">
+                  <!-- Populated by src/landing/main.ts -->
+                </div>
+              </div>
+
+              <!-- Right: Mode Details -->
+              <div class="mode-details">
+                <div class="mode-kicker" id="mode-count-label">13 presets · ~1M GPU points</div>
+                <h3 class="mode-headline" id="mode-headline"></h3>
+                <p class="mode-summary" id="mode-summary"></p>
+
+                <div class="mode-specs" id="mode-specs"></div>
+
+                <div class="mode-features" id="mode-features"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: ART STYLES & 26 COLOUR THEMES -->
+      <section class="section section-alt" id="styles" aria-labelledby="styles-heading">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow-quiet">LOOK &amp; COLOUR</p>
+            <h2 id="styles-heading">12 art styles. 26 colour themes.</h2>
+            <p class="section-sub">
+              Swap the entire surface of a Mandelbrot landscape, Mandelbulb, forest or IFS
+              sculpture between natural relief, four stylised shaders and eight physical finishes —
+              then cycle any of 26 shared palettes live.
+            </p>
+          </div>
+
+          <div class="instrument-panel styles-panel">
+            <div class="palette-spine" aria-hidden="true">
+              <span class="spine-dot" style="top: 18%"></span>
+              <span class="spine-dot" style="top: 78%"></span>
+            </div>
+
+            <div class="styles-layout">
+              <div class="styles-stage">
+                <figure class="stage-frame">
+                  <button
+                    class="stage-zoom-btn"
+                    id="style-zoom-trigger"
+                    type="button"
+                    aria-label="Inspect full-resolution style render"
+                  >
+                    <img
+                      id="style-main-img"
+                      src="/media/style-natural.webp"
+                      alt="Mandelbrot coast in Natural style"
+                      width="1280"
+                      height="800"
+                      loading="lazy"
+                    />
+                    <span class="zoom-chip">Inspect ↗</span>
+                  </button>
+                  <figcaption class="stage-caption">
+                    <span class="caption-tag" id="style-active-name">Natural</span>
+                    <span class="caption-text" id="style-active-note"></span>
+                  </figcaption>
+                </figure>
+              </div>
+
+              <div class="styles-picker-col">
+                <p class="picker-label">Click to compare the exact same coast in real time:</p>
+                <div class="style-pills" id="style-pills" role="tablist" aria-label="Art styles">
+                  <!-- Populated by src/landing/main.ts -->
+                </div>
+                <p class="picker-footnote">
+                  Plus <strong>Toon</strong>, <strong>Jade</strong>, <strong>Verdigris</strong>,
+                  <strong>Frost</strong> and <strong>Velvet</strong> — 12 styles on top of Natural,
+                  shared across GROUND, BULB, TREE and IFS.
+                </p>
+              </div>
+            </div>
+
+            <!-- Interactive 26-Theme Palette Ribbon -->
+            <div class="themes-block">
+              <div class="themes-header">
+                <div>
+                  <h3>26 shared colour themes</h3>
+                  <p>
+                    Click any theme to tint this page’s palette spine and recolour the live 3D
+                    fractal flame at the top of the page.
+                  </p>
+                </div>
+                <span class="theme-readout" id="active-theme-name">Ember</span>
+              </div>
+              <div class="theme-grid" id="theme-grid" role="group" aria-label="26 colour themes">
+                <!-- Populated from src/flame/palettes.ts -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: BUILT FOR PRESENCE, COMFORT & PRIVACY -->
+      <section class="section" id="craft" aria-labelledby="craft-heading">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow-quiet">DESIGNED FOR HEADSETS</p>
+            <h2 id="craft-heading">Tactile controls. Gentle motion. Total privacy.</h2>
+            <p class="section-sub">
+              Built from scratch for Quest 3 controllers, stereo composition layers and long,
+              comfortable sessions — with zero accounts or network requests.
+            </p>
+          </div>
+
+          <div class="craft-grid">
+            <!-- Featured wide card: Two-plane Wrist Menu -->
+            <article class="instrument-card craft-wide">
+              <div class="craft-media">
+                <button
+                  class="stage-zoom-btn"
+                  data-lightbox="/media/menu-triptych.webp"
+                  data-lightbox-title="Two-plane stereo wrist menu with left and right docked control panels"
+                  type="button"
+                >
+                  <img
+                    src="/media/menu-triptych.webp"
+                    alt="FractalXR wrist menu with LOOK and COLOUR panels docked beside the main panel"
+                    width="1600"
+                    height="737"
+                    loading="lazy"
+                  />
+                  <span class="zoom-chip">Inspect ↗</span>
+                </button>
+              </div>
+              <div class="craft-copy">
+                <span class="card-tag">STEREO WRIST MENU</span>
+                <h3>Wear it on your wrist, or dock a triptych in mid-air.</h3>
+                <p>
+                  Turn your left wrist toward your face to reveal a crisp two-plane composition
+                  layer menu with genuine stereo parallax. Press Menu to float it in space, then
+                  dock LOOK, COLOUR or the picture gallery onto folded side panels that update your
+                  fractal live as you drag.
+                </p>
+              </div>
+            </article>
+
+            <!-- Controls Card -->
+            <article class="instrument-card">
+              <div class="craft-media">
+                <button
+                  class="stage-zoom-btn"
+                  data-lightbox="/media/help-card.webp"
+                  data-lightbox-title="First-launch controller reference card"
+                  type="button"
+                >
+                  <img
+                    src="/media/help-card.webp"
+                    alt="FractalXR Touch controller diagram showing grip, trigger, stick and wrist-menu bindings"
+                    width="1280"
+                    height="720"
+                    loading="lazy"
+                  />
+                  <span class="zoom-chip">Inspect ↗</span>
+                </button>
+              </div>
+              <div class="craft-copy">
+                <span class="card-tag">ZERO-FRICTION INPUT</span>
+                <h3>Grab, pull apart, fly through.</h3>
+                <p>
+                  One grip moves and rotates the fractal in your hand. Both grips scale it up until
+                  you pass right through the core. Triggers cycle forms and press menu controls;
+                  every mode includes its own visual help card.
+                </p>
+              </div>
+            </article>
+
+            <!-- Passthrough + Comfort + Privacy Trio -->
+            <div class="pillars-col">
+              <article class="pillar-tile">
+                <span class="pillar-accent" style="background: #3dd9c4"></span>
+                <h3>Passthrough Mixed Reality</h3>
+                <p>
+                  One switch on the bottom bar flips any mode between the deep void and full colour
+                  passthrough — hang a swirling flame or a crystal Mandelbulb right above your
+                  coffee table.
+                </p>
+              </article>
+
+              <article class="pillar-tile">
+                <span class="pillar-accent" style="background: #8be05c"></span>
+                <h3>Comfort-First Movement</h3>
+                <p>
+                  Grabbing moves the fractal, never you. Modes that glide through space — GROUND,
+                  TREE WALK, IFS DIVE and GALAXY — wrap your view in a gentle comfort tunnel, add a
+                  room-fixed rest lattice and support 30° snap turns.
+                </p>
+              </article>
+
+              <article class="pillar-tile">
+                <span class="pillar-accent" style="background: #6fb8ff"></span>
+                <h3>Offline, Free &amp; Zero Permissions</h3>
+                <p>
+                  No account, no subscription, no ads, no telemetry and no Android
+                  <code>INTERNET</code> permission. The headset never sees a permission prompt, and
+                  the entire codebase is MIT open source.
+                </p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: GET FRACTALXR (SideQuest, Direct APK, Horizon Store, WebXR) -->
+      <section class="section section-alt" id="get" aria-labelledby="get-heading">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow-quiet">GET FRACTALXR · v0.10.0</p>
+            <h2 id="get-heading">Put it on your Meta Quest 3.</h2>
+            <p class="section-sub">
+              Free native Quest build (<code>uk.fractalxr.app</code>) for Meta Quest 3 and Quest 3S.
+              Install the release-signed APK right now, or grab it via SideQuest Early Access.
+            </p>
+          </div>
+
+          <div class="get-grid">
+            <!-- Card 1: Direct APK (Live right now) -->
+            <article class="instrument-card get-card get-card-featured">
+              <div class="get-card-top">
+                <span class="status-pill status-live">Available Now</span>
+                <span class="get-ver">v0.10.0 · Release APK</span>
+              </div>
+              <h3>Direct APK Download</h3>
+              <p>
+                Download the latest release-signed Android APK straight from GitHub Releases and
+                sideload it in two minutes using SideQuest or <code>adb</code>. Same signing key as
+                our upcoming store releases.
+              </p>
+              <ul class="get-facts">
+                <li>Meta Quest 3 &amp; Quest 3S (arm64)</li>
+                <li>OpenXR only — zero permissions requested</li>
+                <li>Free forever · MIT Open Source</li>
+              </ul>
+              <div class="get-actions">
+                <a
+                  class="btn btn-primary btn-full"
+                  id="cta-releases"
+                  href="https://github.com/dervish666/FractalXR/releases"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Download APK from GitHub Releases ↗
+                </a>
+              </div>
+            </article>
+
+            <!-- Card 2: SideQuest -->
+            <article class="instrument-card get-card" id="card-sidequest">
+              <div class="get-card-top">
+                <span class="status-pill status-soon" id="sq-status">Launching This Week</span>
+                <span class="get-ver">Early Access</span>
+              </div>
+              <h3>SideQuest</h3>
+              <p id="sq-desc">
+                FractalXR is heading to SideQuest Early Access this week for one-click installs and
+                automatic update notifications right inside SideQuest.
+              </p>
+              <ul class="get-facts">
+                <li>One-click install via SideQuest desktop or in-headset</li>
+                <li>Automatic update alerts on new builds</li>
+                <li>Direct APK above uses the exact same package ID</li>
+              </ul>
+              <div class="get-actions">
+                <a
+                  class="btn btn-secondary btn-full"
+                  id="cta-sidequest"
+                  href="https://sidequestvr.com/setup-howto"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Set up SideQuest ↗
+                </a>
+              </div>
+            </article>
+
+            <!-- Card 3: Meta Horizon Store -->
+            <article class="instrument-card get-card" id="card-horizon">
+              <div class="get-card-top">
+                <span class="status-pill status-planned" id="horizon-status">On the Roadmap</span>
+                <span class="get-ver">Quest Store</span>
+              </div>
+              <h3>Meta Horizon Store</h3>
+              <p id="horizon-desc">
+                We’re preparing FractalXR for the Meta Horizon Store so Quest 3 and 3S owners can
+                install it directly from the headset with no developer mode needed.
+              </p>
+              <ul class="get-facts">
+                <li>Same release certificate — upgrades cleanly over sideload</li>
+                <li>Built to target Meta VRCs &amp; 72 Hz comfort rules</li>
+                <li>Privacy policy live at <a href="/privacy.html">/privacy.html</a></li>
+              </ul>
+              <div class="get-actions">
+                <a
+                  class="btn btn-ghost btn-full"
+                  id="cta-horizon"
+                  href="https://github.com/dervish666/FractalXR/issues"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Follow Progress &amp; Feedback on GitHub ↗
+                </a>
+              </div>
+            </article>
+          </div>
+
+          <!-- 4-Step Install Guide -->
+          <div class="install-guide">
+            <div class="install-head">
+              <h3>How to install on your Quest 3 right now</h3>
+              <p>Needs a Quest 3 (or 3S), a USB-C cable, and a computer.</p>
+            </div>
+            <ol class="install-steps">
+              <li>
+                <span class="step-num">01</span>
+                <strong>Enable Developer Mode</strong>
+                <p>
+                  In the Meta Horizon phone app: <em>Menu → Devices → your headset → Headset
+                  settings → Developer mode</em>.
+                </p>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <strong>Connect via SideQuest</strong>
+                <p>
+                  Install <a href="https://sidequestvr.com/setup-howto" target="_blank" rel="noopener">SideQuest</a>
+                  on your computer, plug in your Quest by USB-C, and allow USB debugging inside the
+                  headset.
+                </p>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <strong>Install the APK</strong>
+                <p>
+                  Download the latest <code>.apk</code> from
+                  <a href="https://github.com/dervish666/FractalXR/releases" target="_blank" rel="noopener">GitHub Releases</a>,
+                  click <em>Install APK file from folder</em> in SideQuest and select it.
+                </p>
+              </li>
+              <li>
+                <span class="step-num">04</span>
+                <strong>Launch from Library</strong>
+                <p>
+                  Put on the headset, open your <em>App Library</em>, filter by <em>Unknown
+                  Sources</em>, and launch <strong>FractalXR</strong>.
+                </p>
+              </li>
+            </ol>
+          </div>
+
+          <!-- Legacy Browser Demos Strip -->
+          <div class="browser-strip">
+            <div class="browser-strip-head">
+              <div>
+                <p class="eyebrow-quiet">NO HEADSET HANDY?</p>
+                <h3>Try the original WebXR browser previews</h3>
+              </div>
+              <p class="browser-strip-sub">
+                FractalXR began as a WebXR experiment. The three browser prototypes still run live
+                on desktop and in the Quest Browser:
+              </p>
+            </div>
+            <div class="browser-cards">
+              <a class="browser-card" href="/flames">
+                <span class="bc-dot" style="background: #ff8a3d"></span>
+                <div>
+                  <strong>WebXR Flames ↗</strong>
+                  <span>Breed, mutate and orbit 3D fractal flames in WebGL2 / WebXR</span>
+                </div>
+              </a>
+              <a class="browser-card" href="/zoom">
+                <span class="bc-dot" style="background: #3dd9c4"></span>
+                <div>
+                  <strong>Relief Zoom ↗</strong>
+                  <span>Dive into a 3D extruded Mandelbrot relief landscape</span>
+                </div>
+              </a>
+              <a class="browser-card" href="/splat">
+                <span class="bc-dot" style="background: #b48cff"></span>
+                <div>
+                  <strong>Splat Viewer ↗</strong>
+                  <span>Step inside a browser-generated Gaussian-splat Mandelbulb</span>
+                </div>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img class="brand-icon" src="/media/app-icon.webp" alt="" width="24" height="24" />
+          <span><strong>FractalXR</strong> · Native Godot 4.7 &amp; OpenXR · MIT Licence</span>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/dervish666/FractalXR" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/dervish666/FractalXR/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/dervish666/FractalXR/issues" target="_blank" rel="noopener">Report an Issue</a>
+          <a href="/privacy.html">Privacy Policy</a>
+        </nav>
+      </div>
+    </footer>
+
+    <!-- Full-resolution Image Lightbox -->
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
+      <div class="lightbox-backdrop" id="lightbox-close-bg"></div>
+      <div class="lightbox-inner">
+        <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close image">✕</button>
+        <img id="lightbox-img" src="" alt="" />
+        <p class="lightbox-caption" id="lightbox-caption"></p>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+
+    <script type="module" src="/src/landing/main.ts"></script>
   </body>
 </html>
